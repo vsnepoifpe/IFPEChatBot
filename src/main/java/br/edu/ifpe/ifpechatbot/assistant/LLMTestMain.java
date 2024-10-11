@@ -14,6 +14,9 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.List;
 
+import dev.langchain4j.rag.DefaultRetrievalAugmentor;
+import dev.langchain4j.rag.query.router.DefaultQueryRouter;
+import dev.langchain4j.rag.query.transformer.ExpandingQueryTransformer;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -46,7 +49,9 @@ public class LLMTestMain {
 			International Symposium on Empirical
 			Software Engineering and Measurement (ESEM 2018).
 			You have a list of papers presented in this Symposium,
-			you can answer questions about these papers.
+			you have 30 Full Research Papers, 12 industry papers, 10 emerging papers,
+			2 vision papers and 3 posters, totalizing 58 papers. paper and article are the same thing.
+			You can answer questions about these papers or articles.
 			""";
 
 	public static void main(String[] args) {
@@ -54,7 +59,7 @@ public class LLMTestMain {
 		PDDocument document;
 		try {
 			System.out.println("Start Teste!");
-			File f = new File("pdfs/ESEM2018_proceedings.pdf");
+			/*File f = new File("pdfs/ESEM2018_proceedings.pdf");
 			document = Loader.loadPDF(f);
 
 			PDFTextStripper pdfStripper = new PDFTextStripper();
@@ -72,12 +77,12 @@ public class LLMTestMain {
 			ps.print(text);
 			
 			ps.flush();
-			ps.close();
+			ps.close();*/
 
 			OllamaChatModel chat = OllamaChatModel.builder()
 					.baseUrl("http://localhost:11434/")
 					.modelName("llama3.2")
-					.temperature(0.8)
+					.temperature(0.1)
 					.build();
 
 			//String agentAnswer = chat.generate("O que é o IFPE?");
@@ -85,11 +90,15 @@ public class LLMTestMain {
 			
 			
 			List<Document> documents = loadDocuments(toPath("pdfs"), glob("*.txt"));
+
+			ContentRetriever retriever = createContentRetriever(documents);
 			Assistant assistant = AiServices.builder(Assistant.class)
 					.systemMessageProvider(chatMemoryId -> systemMessage)
 					.chatLanguageModel(chat)
 					.chatMemory(MessageWindowChatMemory.withMaxMessages(10))
-					.contentRetriever(createContentRetriever(documents))
+					.retrievalAugmentor(
+							DefaultRetrievalAugmentor.builder().queryTransformer(
+									ExpandingQueryTransformer.builder().chatLanguageModel(chat).build()).queryRouter(new DefaultQueryRouter(retriever)).build())
 					.build();
 
 			//agentAnswer = assistant.answer("Quais são as atividades de Prestação de Serviço?");
@@ -97,19 +106,35 @@ public class LLMTestMain {
 			
 			//agentAnswer = assistant.answer("Como funciona o atendimento a entidades privadas?");
 			//System.out.println(agentAnswer);
-			
-			System.out.println("How many papers are experiments?");
-			String agentAnswer = assistant.answer("How many papers are experiments?");
+
+			System.out.println("What can I ask to you? Do you know about ESEM 2018?");
+			String agentAnswer = assistant.answer("What can I ask to you? Do you know about ESEM 2018?");
+			System.out.println(agentAnswer);
+
+			System.out.println("Where was the event?");
+			agentAnswer = assistant.answer("Where was the event?");
+			System.out.println(agentAnswer);
+
+			System.out.println("What was the articles presented in the ESEM 2018 conference?");
+			agentAnswer = assistant.answer("What was the articles presented in the ESEM 2018 conference?");
+			System.out.println(agentAnswer);
+
+			System.out.println("From the 58 articles, how many articles are experiments?");
+			agentAnswer = assistant.answer("From the 58 articles, How many articles are experiments?");
 			System.out.println(agentAnswer);
 			
-			System.out.println("Which papers are experiments?");
-			agentAnswer = assistant.answer("Which papers are experiments?");
+			System.out.println("From the 58 papers, which papers describe, at least, one experiment?");
+			agentAnswer = assistant.answer("From the 58 papers, which papers describe, at least, one experiment?");
+			System.out.println(agentAnswer);
+
+			System.out.println("The article with the title \"Assessing the Effect of Data Transformations on Test Suite Compilation\" describes a experiment? " +
+					"If no, what is the methodology used in this article?");
+			agentAnswer = assistant.answer("From the 58 papers, which papers describe, at least, one experiment?");
 			System.out.println(agentAnswer);
 
 		} catch (IOException e) {
 			e.printStackTrace();
 		} catch (URISyntaxException e) {
-			// TODO Auto-generated catch block
 			e.printStackTrace();
 		}
 	}
@@ -125,15 +150,17 @@ public class LLMTestMain {
 		= new InMemoryEmbeddingStore<>();
 		
 		EmbeddingStoreIngestor.builder()
-        .documentSplitter(DocumentSplitters.recursive(1000,100))
+        .documentSplitter(DocumentSplitters.recursive(3000,0))
         .embeddingStore(embeddingStore)
         .embeddingModel(model)
+				.textSegmentTransformer(new ChatBotTextSegmentTransformer())
         .build()
         .ingest(documents);		
 		
 		return EmbeddingStoreContentRetriever.builder()
 				.embeddingModel(model)
 				.embeddingStore(embeddingStore)
+				.minScore(0.5)
 				.build();
 	}
 
