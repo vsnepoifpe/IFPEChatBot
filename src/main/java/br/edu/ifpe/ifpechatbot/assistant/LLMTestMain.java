@@ -2,6 +2,7 @@ package br.edu.ifpe.ifpechatbot.assistant;
 
 import static dev.langchain4j.data.document.loader.FileSystemDocumentLoader.loadDocuments;
 
+import java.io.Console;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -13,7 +14,10 @@ import java.nio.file.PathMatcher;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.List;
+import java.util.Scanner;
 
+import br.edu.ifpe.ifpechatbot.database.DBModel;
+import br.edu.ifpe.ifpechatbot.database.DBRepository;
 import dev.langchain4j.rag.DefaultRetrievalAugmentor;
 import dev.langchain4j.rag.query.router.DefaultQueryRouter;
 import dev.langchain4j.rag.query.transformer.ExpandingQueryTransformer;
@@ -33,8 +37,15 @@ import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.EmbeddingStoreIngestor;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.stereotype.Service;
 
+@Service
 public class LLMTestMain {
+
+	@Autowired
+	private DBRepository dbRepository;
 
 	/*
 	private static final String systemMessage = """
@@ -54,7 +65,8 @@ public class LLMTestMain {
 			You can answer questions about these papers or articles.
 			""";
 
-	public static void main(String[] args) {
+
+	public boolean runLLMTest() {
 
 		PDDocument document;
 		try {
@@ -92,6 +104,11 @@ public class LLMTestMain {
 			List<Document> documents = loadDocuments(toPath("pdfs"), glob("*.txt"));
 
 			ContentRetriever retriever = createContentRetriever(documents);
+
+			// In-memory embedding store can be serialized and deserialized to/from JSON
+			// String serializedStore = embeddingStore.serializeToJson();
+			// InMemoryEmbeddingStore<TextSegment> deserializedStore = InMemoryEmbeddingStore.fromJson(serializedStore);
+
 			Assistant assistant = AiServices.builder(Assistant.class)
 					.systemMessageProvider(chatMemoryId -> systemMessage)
 					.chatLanguageModel(chat)
@@ -107,9 +124,21 @@ public class LLMTestMain {
 			//agentAnswer = assistant.answer("Como funciona o atendimento a entidades privadas?");
 			//System.out.println(agentAnswer);
 
-			System.out.println("What can I ask to you? Do you know about ESEM 2018?");
-			String agentAnswer = assistant.answer("What can I ask to you? Do you know about ESEM 2018?");
-			System.out.println(agentAnswer);
+			System.out.println("Chat Iniciado, digite algo:");
+			Scanner scanner = new Scanner(System.in);
+			do{
+
+				String question = scanner.nextLine();
+				System.out.println("Pergunta: \n\n" + question);
+				String agentAnswer = assistant.answer(question);
+				System.out.println("Pergunta: \n\n" +agentAnswer);
+
+				System.out.println("\n\nDigite a próxima pergunta: \n\n##############################################################################\n\n");
+
+
+			}while(true);
+
+			/*
 
 			System.out.println("Where was the event?");
 			agentAnswer = assistant.answer("Where was the event?");
@@ -122,45 +151,63 @@ public class LLMTestMain {
 			System.out.println("From the 58 articles, how many articles are experiments?");
 			agentAnswer = assistant.answer("From the 58 articles, How many articles are experiments?");
 			System.out.println(agentAnswer);
-			
-			System.out.println("From the 58 papers, which papers describe, at least, one experiment?");
-			agentAnswer = assistant.answer("From the 58 papers, which papers describe, at least, one experiment?");
+
+			System.out.println("From the 58 papers, which articles describe, at least, one experiment?");
+			agentAnswer = assistant.answer("From the 58 papers, which articles describe, at least, one experiment?");
 			System.out.println(agentAnswer);
 
 			System.out.println("The article with the title \"Assessing the Effect of Data Transformations on Test Suite Compilation\" describes a experiment? " +
 					"If no, what is the methodology used in this article?");
-			agentAnswer = assistant.answer("From the 58 papers, which papers describe, at least, one experiment?");
-			System.out.println(agentAnswer);
+			agentAnswer = assistant.answer("The article with the title \"Assessing the Effect of Data Transformations on Test Suite Compilation\" describes a experiment? " +
+					"If no, what is the methodology used in this article?");
+			System.out.println(agentAnswer);*/
 
 		} catch (IOException e) {
 			e.printStackTrace();
 		} catch (URISyntaxException e) {
 			e.printStackTrace();
 		}
+
+		return true;
 	}
 
-	static ContentRetriever createContentRetriever(List<Document> documents) {
+	public ContentRetriever createContentRetriever(List<Document> documents) {
 		EmbeddingModel model = OllamaEmbeddingModel.builder()
 				.baseUrl("http://localhost:11434/")
 				.modelName("nomic-embed-text")
 				.timeout(Duration.ofMinutes(60))
 	            .build();
 		
-		InMemoryEmbeddingStore<TextSegment> embeddingStore 
-		= new InMemoryEmbeddingStore<>();
-		
-		EmbeddingStoreIngestor.builder()
-        .documentSplitter(DocumentSplitters.recursive(3000,0))
-        .embeddingStore(embeddingStore)
-        .embeddingModel(model)
-				.textSegmentTransformer(new ChatBotTextSegmentTransformer())
-        .build()
-        .ingest(documents);		
-		
+
+		InMemoryEmbeddingStore<TextSegment> embeddingStore;
+
+		List<DBModel> dbModels = dbRepository.findAll();
+
+		if (!dbModels.isEmpty()) {
+			// In-memory embedding store can be serialized and deserialized to/from JSON
+			embeddingStore = InMemoryEmbeddingStore.fromJson(dbModels.get(0).getText());
+		} else {
+
+			embeddingStore = new InMemoryEmbeddingStore<>();
+			EmbeddingStoreIngestor.builder()
+					.documentSplitter(DocumentSplitters.recursive(1500, 100))
+					.embeddingStore(embeddingStore)
+					.embeddingModel(model)
+					.textSegmentTransformer(new ChatBotTextSegmentTransformer())
+					.build()
+					.ingest(documents);
+			String serializedStore = embeddingStore.serializeToJson();
+
+			DBModel json = new DBModel();
+			json.setText(serializedStore);
+			dbRepository.saveAndFlush(json);
+		}
+
+
 		return EmbeddingStoreContentRetriever.builder()
 				.embeddingModel(model)
 				.embeddingStore(embeddingStore)
-				.minScore(0.5)
+				.minScore(0.6)
 				.build();
 	}
 

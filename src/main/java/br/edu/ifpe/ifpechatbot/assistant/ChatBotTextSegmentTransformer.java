@@ -25,7 +25,7 @@ public class ChatBotTextSegmentTransformer implements TextSegmentTransformer {
 
         String newText = segment.text();
 
-        newText += resume;
+        newText = resume + "  " + newText;
 
 
         return TextSegment.from(newText);
