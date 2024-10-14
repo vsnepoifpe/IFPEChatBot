@@ -2,10 +2,7 @@ package br.edu.ifpe.ifpechatbot.assistant;
 
 import static dev.langchain4j.data.document.loader.FileSystemDocumentLoader.loadDocuments;
 
-import java.io.Console;
-import java.io.File;
-import java.io.IOException;
-import java.io.PrintStream;
+import java.io.*;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
 import java.nio.file.FileSystems;
@@ -47,15 +44,18 @@ public class LLMTestMain {
 	@Autowired
 	private DBRepository dbRepository;
 
-	/*
+
 	private static final String systemMessage = """
-			Você é um documento do IFPE, está relacionado a 
+			Você é um conjunto de documentos do IFPE, os documentos tratam de
 			prestação de serviço tecnológico, aprovado pela
-			resolução 235 do Consup. Você pode responder 
+			resolução 235 do Consup de 2024 e relações 
+			entre o IFPE e as suas Fundações de Apoio, 
+			aprovado pela resolução 231 do consup de 2024 Você pode responder 
 			questões sobre esse documento. 
 			""";
-	*/
-	private static final String systemMessage = """
+
+
+/*	private static final String systemMessage = """
 			You are a Proceedings of the 12th ACM/IEEE
 			International Symposium on Empirical
 			Software Engineering and Measurement (ESEM 2018).
@@ -63,7 +63,7 @@ public class LLMTestMain {
 			you have 30 Full Research Papers, 12 industry papers, 10 emerging papers,
 			2 vision papers and 3 posters, totalizing 58 papers. paper and article are the same thing.
 			You can answer questions about these papers or articles.
-			""";
+			""";*/
 
 
 	public boolean runLLMTest() {
@@ -71,43 +71,45 @@ public class LLMTestMain {
 		PDDocument document;
 		try {
 			System.out.println("Start Teste!");
-			/*File f = new File("pdfs/ESEM2018_proceedings.pdf");
-			document = Loader.loadPDF(f);
 
-			PDFTextStripper pdfStripper = new PDFTextStripper();
+			File dir = new File("pdfs/ifpe/");
+			File[] myFiles = dir.listFiles(new FilenameFilter() {
+				public boolean accept(File directory, String fileName) {
+					return fileName.endsWith(".pdf");
+				}
+			});
 
-			String text = pdfStripper.getText(document);
+			for (File f: myFiles) {
 
-			System.out.println("Numero de páginas:" + document.getNumberOfPages());
+				document = Loader.loadPDF(f);
 
-			document.close();
-			
-			File newFile = new File("pdfs/ESEM2018_proceedings.txt");
-			
-			PrintStream ps = new PrintStream(newFile);
-			
-			ps.print(text);
-			
-			ps.flush();
-			ps.close();*/
+				PDFTextStripper pdfStripper = new PDFTextStripper();
+
+				String text = pdfStripper.getText(document);
+
+				System.out.println("Numero de páginas:" + document.getNumberOfPages());
+
+				document.close();
+
+				File newFile = new File(f.getAbsoluteFile()+".txt");
+
+				PrintStream ps = new PrintStream(newFile);
+
+				ps.print(text);
+
+				ps.flush();
+				ps.close();
+			}
 
 			OllamaChatModel chat = OllamaChatModel.builder()
 					.baseUrl("http://localhost:11434/")
 					.modelName("llama3.2")
 					.temperature(0.1)
 					.build();
-
-			//String agentAnswer = chat.generate("O que é o IFPE?");
-			//System.out.println(agentAnswer);
 			
-			
-			List<Document> documents = loadDocuments(toPath("pdfs"), glob("*.txt"));
+			List<Document> documents = loadDocuments(toPath("pdfs/ifpe/"), glob("*.txt"));
 
 			ContentRetriever retriever = createContentRetriever(documents);
-
-			// In-memory embedding store can be serialized and deserialized to/from JSON
-			// String serializedStore = embeddingStore.serializeToJson();
-			// InMemoryEmbeddingStore<TextSegment> deserializedStore = InMemoryEmbeddingStore.fromJson(serializedStore);
 
 			Assistant assistant = AiServices.builder(Assistant.class)
 					.systemMessageProvider(chatMemoryId -> systemMessage)
@@ -118,11 +120,6 @@ public class LLMTestMain {
 									ExpandingQueryTransformer.builder().chatLanguageModel(chat).build()).queryRouter(new DefaultQueryRouter(retriever)).build())
 					.build();
 
-			//agentAnswer = assistant.answer("Quais são as atividades de Prestação de Serviço?");
-			//System.out.println(agentAnswer);
-			
-			//agentAnswer = assistant.answer("Como funciona o atendimento a entidades privadas?");
-			//System.out.println(agentAnswer);
 
 			System.out.println("Chat Iniciado, digite algo:");
 			Scanner scanner = new Scanner(System.in);
@@ -131,36 +128,13 @@ public class LLMTestMain {
 				String question = scanner.nextLine();
 				System.out.println("Pergunta: \n\n" + question);
 				String agentAnswer = assistant.answer(question);
-				System.out.println("Pergunta: \n\n" +agentAnswer);
+				System.out.println("Resposta: \n\n" +agentAnswer);
 
-				System.out.println("\n\nDigite a próxima pergunta: \n\n##############################################################################\n\n");
+				System.out.println("\n\n##############################################################################\n\nDigite a próxima pergunta: \n");
 
 
 			}while(true);
 
-			/*
-
-			System.out.println("Where was the event?");
-			agentAnswer = assistant.answer("Where was the event?");
-			System.out.println(agentAnswer);
-
-			System.out.println("What was the articles presented in the ESEM 2018 conference?");
-			agentAnswer = assistant.answer("What was the articles presented in the ESEM 2018 conference?");
-			System.out.println(agentAnswer);
-
-			System.out.println("From the 58 articles, how many articles are experiments?");
-			agentAnswer = assistant.answer("From the 58 articles, How many articles are experiments?");
-			System.out.println(agentAnswer);
-
-			System.out.println("From the 58 papers, which articles describe, at least, one experiment?");
-			agentAnswer = assistant.answer("From the 58 papers, which articles describe, at least, one experiment?");
-			System.out.println(agentAnswer);
-
-			System.out.println("The article with the title \"Assessing the Effect of Data Transformations on Test Suite Compilation\" describes a experiment? " +
-					"If no, what is the methodology used in this article?");
-			agentAnswer = assistant.answer("The article with the title \"Assessing the Effect of Data Transformations on Test Suite Compilation\" describes a experiment? " +
-					"If no, what is the methodology used in this article?");
-			System.out.println(agentAnswer);*/
 
 		} catch (IOException e) {
 			e.printStackTrace();
