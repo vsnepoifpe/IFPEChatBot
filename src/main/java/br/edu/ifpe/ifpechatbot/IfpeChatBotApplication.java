@@ -18,7 +18,7 @@ public class IfpeChatBotApplication {
 
     @Bean
     public boolean startLLMTestApp(){
-        return this.llmTestMain.runLLMTest();
+        return true;//this.llmTestMain.runLLMTest();
     }
 
 }
